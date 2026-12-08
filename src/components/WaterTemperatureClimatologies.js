@@ -7,6 +7,7 @@ const DEFAULT_WIDTH = 760;
 const DEFAULT_HEIGHT = 360;
 const DEFAULT_MARGIN = {top: 24, right: 4, bottom: 42, left: 56};
 const ANOMALY_DOMAIN = [-4, 0, 4];
+const TEMPERATURE_UNIT_KEY = "caloos-temperature-unit";
 
 function normalizeRows(rows) {
   return rows
@@ -57,6 +58,20 @@ export function WaterTemperatureClimatology({
 }) {
   const plotId = useId();
   const citationPopupId = `${plotId}-citation`;
+  const [temperatureUnit, setTemperatureUnit] = useState(() => {
+    try {
+      return localStorage.getItem(TEMPERATURE_UNIT_KEY) === "F" ? "F" : "C";
+    } catch {
+      return "C";
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(TEMPERATURE_UNIT_KEY, temperatureUnit);
+    } catch {
+      // The toggle still works when browser storage is unavailable.
+    }
+  }, [temperatureUnit]);
   const [internalHoveredDay, setInternalHoveredDay] = useState(null);
   const [isCitationOpen, setIsCitationOpen] = useState(false);
   const activeHoveredDay = hoveredDay ?? internalHoveredDay;
@@ -93,13 +108,14 @@ export function WaterTemperatureClimatology({
 
   const yExtent = d3.extent(yValues);
   const yPadding = ((yExtent[1] ?? 1) - (yExtent[0] ?? 0)) * 0.12 || 1;
-  const yScale = d3.scaleLinear()
+  const displayYScale = d3.scaleLinear()
     .domain([
-      (yExtent[0] ?? 0) - yPadding,
-      (yExtent[1] ?? 1) + yPadding
+      toDisplayTemperature((yExtent[0] ?? 0) - yPadding, temperatureUnit),
+      toDisplayTemperature((yExtent[1] ?? 1) + yPadding, temperatureUnit)
     ])
     .nice()
     .range([innerHeight, 0]);
+  const yScale = (value) => displayYScale(toDisplayTemperature(value, temperatureUnit));
 
   const line = d3.line()
     .defined((d) => Number.isFinite(d.value))
@@ -174,41 +190,54 @@ export function WaterTemperatureClimatology({
     createElement("div", {className: "climatology-card__header"},
       createElement("div", {className: "climatology-card__header-left"},
         createElement("p", {className: "climatology-card__eyebrow"}, "California Coastal Climatology"),
-        stationOptions && onStationChange
-          ? createElement(
-              "label",
-              {className: "climatology-card__station-select-wrap"},
-              createElement(
-                "select",
-                {
-                  value: selectedStationKey ?? "",
-                  onChange: (event) => onStationChange(event.target.value),
-                  className: "climatology-card__station-select",
-                  "aria-label": "Select station"
-                },
-                buildStationOptionGroups(stationOptions).map((group) =>
-                  createElement(
-                    "optgroup",
-                    {
-                      key: group.type,
-                      label: group.type
-                    },
-                    group.stations.map((station) =>
-                      createElement(
-                        "option",
-                        {
-                          key: station.key,
-                          value: station.key,
-                          disabled: station.disabled === true
-                        },
-                        station.disabled ? `${station.name} (unavailable)` : station.name
+        createElement("div", {className: "climatology-card__selection-controls"},
+          stationOptions && onStationChange
+            ? createElement(
+                "label",
+                {className: "climatology-card__station-select-wrap"},
+                createElement(
+                  "select",
+                  {
+                    value: selectedStationKey ?? "",
+                    onChange: (event) => onStationChange(event.target.value),
+                    className: "climatology-card__station-select",
+                    "aria-label": "Select station"
+                  },
+                  buildStationOptionGroups(stationOptions).map((group) =>
+                    createElement(
+                      "optgroup",
+                      {
+                        key: group.type,
+                        label: group.type
+                      },
+                      group.stations.map((station) =>
+                        createElement(
+                          "option",
+                          {
+                            key: station.key,
+                            value: station.key,
+                            disabled: station.disabled === true
+                          },
+                          station.disabled ? `${station.name} (unavailable)` : station.name
+                        )
                       )
                     )
                   )
                 )
               )
-            )
-          : createElement("h3", {className: "climatology-card__title"}, stationName)
+            : createElement("h3", {className: "climatology-card__title"}, stationName),
+          createElement("div", {
+            className: "climatology-card__unit-toggle",
+            role: "group",
+            "aria-label": "Temperature units"
+          }, ["C", "F"].map((unit) => createElement("button", {
+            key: unit,
+            type: "button",
+            "aria-label": unit === "C" ? "Celsius" : "Fahrenheit",
+            "aria-pressed": temperatureUnit === unit,
+            onClick: () => setTemperatureUnit(unit)
+          }, `°${unit}`)))
+        )
       ),
       createElement(
         "div",
@@ -267,10 +296,10 @@ export function WaterTemperatureClimatology({
         createElement(
           "g",
           null,
-          yScale.ticks(5).map((tick) =>
+          displayYScale.ticks(5).map((tick) =>
             createElement(
               "g",
-              {key: `y-grid-${tick}`, transform: `translate(0,${yScale(tick)})`},
+              {key: `y-grid-${tick}`, transform: `translate(0,${displayYScale(tick)})`},
               createElement("line", {
                 x1: 0,
                 x2: innerWidth,
@@ -401,7 +430,7 @@ export function WaterTemperatureClimatology({
           fill: "#102a43",
           fontSize: 12,
           fontWeight: 600
-        }, "Water Temperature (°C)"),
+        }, `Water Temperature (°${temperatureUnit})`),
         createElement(
           "foreignObject",
           {
@@ -419,12 +448,12 @@ export function WaterTemperatureClimatology({
             createElement(
               "div",
               {className: "climatology-card__colorbar-wrap"},
-              createElement("span", {className: "climatology-card__colorbar-label"}, "Temperature anomaly (°C)"),
+              createElement("span", {className: "climatology-card__colorbar-label"}, `Temperature anomaly (°${temperatureUnit})`),
               renderColorbar(plotId, anomalyColor),
               createElement("div", {className: "climatology-card__colorbar-ticks"},
-                createElement("span", null, "-4"),
-                createElement("span", null, "0"),
-                createElement("span", null, "4")
+                ANOMALY_DOMAIN.map((value) => createElement("span", {key: value},
+                  String(temperatureUnit === "F" ? value * 1.8 : value)
+                ))
               )
             )
           )
@@ -489,7 +518,7 @@ export function WaterTemperatureClimatology({
               12,
               40,
               "#ffffff",
-              `${formatFocusYear(hoveredRow)}: ${formatTemperature(hoveredRow.current_year_daily_mean)}`
+              `${formatFocusYear(hoveredRow)}: ${formatTemperature(hoveredRow.current_year_daily_mean, temperatureUnit)}`
             ),
             createElement("text", {
               x: 12,
@@ -498,9 +527,9 @@ export function WaterTemperatureClimatology({
               fontSize: 11,
               fontWeight: 700
             }, "Historical"),
-            tooltipText(12, 76, "#ffffff", `Mean: ${formatTemperature(hoveredRow.historical_climatology_mean)}`),
-            tooltipText(12, 92, "#d1d5db", `90th %: ${formatTemperature(hoveredRow.historical_climatology_p90)}`),
-            tooltipText(12, 108, "#d1d5db", `10th %: ${formatTemperature(hoveredRow.historical_climatology_p10)}`)
+            tooltipText(12, 76, "#ffffff", `Mean: ${formatTemperature(hoveredRow.historical_climatology_mean, temperatureUnit)}`),
+            tooltipText(12, 92, "#d1d5db", `90th %: ${formatTemperature(hoveredRow.historical_climatology_p90, temperatureUnit)}`),
+            tooltipText(12, 108, "#d1d5db", `10th %: ${formatTemperature(hoveredRow.historical_climatology_p10, temperatureUnit)}`)
           )
         ) : null
       )
@@ -564,8 +593,12 @@ function formatValue(value) {
   return Number.isFinite(value) ? d3.format(".2f")(value) : "N/A";
 }
 
-function formatTemperature(value) {
-  return Number.isFinite(value) ? `${formatValue(value)} °C` : "N/A";
+function toDisplayTemperature(value, unit) {
+  return unit === "F" ? value * 1.8 + 32 : value;
+}
+
+function formatTemperature(value, unit) {
+  return Number.isFinite(value) ? `${formatValue(toDisplayTemperature(value, unit))} °${unit}` : "N/A";
 }
 
 function formatTooltipDate(row) {

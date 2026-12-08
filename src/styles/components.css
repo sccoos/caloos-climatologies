@@ -455,3 +455,48 @@
   margin: 0;
   color: #5b7083;
 }
+
+.climatology-card__selection-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: min(100%, 42rem);
+  margin-top: 0.85rem;
+}
+
+.climatology-card__selection-controls .climatology-card__station-select-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.climatology-card__unit-toggle {
+  display: flex;
+  flex: 0 0 auto;
+  border: 1px solid #aeb9c5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.climatology-card__unit-toggle button {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  background: #ffffff;
+  color: #334e68;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.climatology-card__unit-toggle button[aria-pressed="true"] {
+  background: #102a43;
+  color: #ffffff;
+}
+
+.climatology-card__unit-toggle button:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: -3px;
+}
