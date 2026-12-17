@@ -1,9 +1,5 @@
----
-sql:
-  shore_station_climatology: ./data/shore_station_anomaly/shore_station_climatology.parquet
----
-
 ```js
+import {DuckDBClient} from "npm:@observablehq/duckdb";
 //import {renderENSOAlertCard} from "./components/ENSOAlertCard.js";
 import {renderLoadingSpinner} from "./components/LoadingSpinner.js";
 import {renderMHWMap} from "./components/MHW-Map.js";
@@ -19,9 +15,38 @@ const [ensoAlertStatus, maplibreWorkerUrl, shoreStationManifest, shoreStationRow
   FileAttachment("data/ENSO_alert_status.json").json(),
   FileAttachment("data/maplibre-gl-worker.bundle.js").url(),
   FileAttachment("data/shore_station_anomaly/manifest.json").json(),
-  sql`SELECT * FROM shore_station_climatology`,
+  loadShoreStationRows(),
   FileAttachment("data/station_citations.json").json()
 ]);
+
+async function loadShoreStationRows() {
+  // Fetch the whole file before registering it: DuckDB's HTTP range reads can
+  // fail on cached reloads with "TProtocolException: Invalid data" (wasm #1658).
+  const file = FileAttachment("data/shore_station_anomaly/shore_station_climatology.parquet");
+  const blob = await file.blob();
+  const url = URL.createObjectURL(blob);
+  try {
+    // A blob URL makes DuckDBClient register the bytes with registerFileBuffer
+    // instead of letting DuckDB fetch the remote URL itself.
+    const db = await DuckDBClient.of({
+      shore_station_climatology: {
+        name: file.name,
+        mimeType: file.mimeType,
+        size: blob.size,
+        url: async () => url,
+        arrayBuffer: () => blob.arrayBuffer()
+      }
+    });
+    const rows = await db.sql`SELECT
+      station_key, time, year, day_of_year, current_year_daily_mean,
+      historical_climatology_mean, historical_climatology_p10,
+      historical_climatology_p90, year_to_date_anomaly
+      FROM shore_station_climatology`;
+    return Array.from(rows, (row) => ({...row}));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 //const ensoAlertCard = renderENSOAlertCard(ensoAlertStatus);
 const shoreStationRowsByKey = Object.groupBy(shoreStationRows, (row) => row.station_key);
 const shoreStationOptions = [
